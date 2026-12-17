@@ -34,14 +34,19 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      # Trims spaces/newlines that may have been pasted into the secrets
+      # Keeps only letters, digits, - _ . so hidden characters are removed
       - name: Login to Docker Hub
         env:
           DH_USER: ${{ secrets.DOCKERHUB_USERNAME }}
           DH_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |
-          CLEAN_USER=$(printf '%s' "$DH_USER" | tr -d '[:space:]')
-          CLEAN_TOKEN=$(printf '%s' "$DH_TOKEN" | tr -d '[:space:]')
+          CLEAN_USER=$(printf '%s' "$DH_USER" | tr -cd 'A-Za-z0-9._-')
+          CLEAN_TOKEN=$(printf '%s' "$DH_TOKEN" | tr -cd 'A-Za-z0-9._-')
+          echo "username length: ${#CLEAN_USER} (raw: ${#DH_USER}), token length: ${#CLEAN_TOKEN} (raw: ${#DH_TOKEN})"
+          if [ -z "$CLEAN_USER" ] || [ -z "$CLEAN_TOKEN" ]; then
+            echo "A Docker Hub secret is empty. Check secret names and values."
+            exit 1
+          fi
           echo "DH_USER_CLEAN=$CLEAN_USER" >> "$GITHUB_ENV"
           printf '%s' "$CLEAN_TOKEN" | docker login -u "$CLEAN_USER" --password-stdin
 
@@ -69,7 +74,7 @@ jobs:
           script_stop: true
           script: |
             set -e
-            DHU=$(printf '%s' '${{ secrets.DOCKERHUB_USERNAME }}' | tr -d '[:space:]')
+            DHU=$(printf '%s' '${{ secrets.DOCKERHUB_USERNAME }}' | tr -cd 'A-Za-z0-9._-')
             for svc in adservice cartservice checkoutservice currencyservice emailservice frontend paymentservice productcatalogservice recommendationservice shippingservice; do
               kubectl set image deployment/$svc "*=$DHU/microservices-demo-$svc:${{ github.sha }}"
             done
